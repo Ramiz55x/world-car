@@ -1,0 +1,129 @@
+name: Build Car World (Web + Android APK + Windows EXE)
+
+# Every push to main:
+#   1) builds the game and publishes it on GitHub Pages  (this is also the live-update server)
+#   2) builds an Android APK
+#   3) builds Windows installer + portable EXE
+#   4) attaches APK/EXE to the "latest" GitHub release
+# Players that already installed the APK / EXE download the new build by themselves.
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: carworld-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 22
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - run: npm ci
+      - run: node scripts/make-version.mjs
+      - run: npm run build
+      - run: node scripts/post-build.mjs
+      - name: Live-update bundle (used by the Android app)
+        run: cd dist && zip -r bundle.zip . -x "bundle.zip"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: node scripts/make-version.mjs
+      - run: npm run build
+      - run: node scripts/post-build.mjs
+      - name: Add Capacitor Android
+        run: |
+          CORE=$(node -p "require('./node_modules/@capacitor/core/package.json').version")
+          npm install --no-save @capacitor/cli@$CORE @capacitor/android@$CORE
+          npx cap add android
+          mkdir -p resources && cp public/icon-512.png resources/icon.png && cp public/icon-512.png resources/splash.png
+          npx --yes @capacitor/assets generate --android || true
+          npx cap sync android
+      - name: Landscape + immersive fullscreen
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/<activity /<activity android:screenOrientation="sensorLandscape" /' $M
+          S=android/app/src/main/res/values/styles.xml
+          sed -i 's#</style>#<item name="android:windowFullscreen">true</item></style>#' $S || true
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > ../release.jks
+            ./gradlew assembleRelease --no-daemon
+            BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+            UNSIGNED=$(ls app/build/outputs/apk/release/*.apk | head -1)
+            $BT/zipalign -f -p 4 "$UNSIGNED" ../aligned.apk
+            $BT/apksigner sign --ks ../release.jks --ks-pass pass:${{ secrets.ANDROID_KEYSTORE_PASSWORD }} --key-pass pass:${{ secrets.ANDROID_KEY_PASSWORD }} --ks-key-alias ${{ secrets.ANDROID_KEY_ALIAS }} --out ../CarWorld.apk ../aligned.apk
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../CarWorld.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: CarWorld-apk, path: CarWorld.apk }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - run: npm ci
+      - run: node scripts/make-version.mjs
+      - run: npm run build
+      - run: node scripts/post-build.mjs
+      - name: Desktop shell
+        shell: bash
+        working-directory: desktop
+        run: |
+          mkdir -p build && cp ../public/icon-512.png build/icon.png
+          echo "{\"updateUrl\": \"https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/\"}" > config.json
+          npm install --no-audit --no-fund
+          npm install --no-save electron@latest electron-builder@latest
+          npx electron-builder --win --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with: { name: CarWorld-exe, path: "desktop/release/*.exe" }
+
+  release:
+    needs: [android, windows, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - run: ls -R artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Car World (latest build)
+          body: "Automatic build. Download the APK for Android or the EXE for Windows."
+          files: |
+            artifacts/CarWorld-apk/CarWorld.apk
+            artifacts/CarWorld-exe/*.exe
