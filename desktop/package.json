@@ -9,17 +9,46 @@
   "build": {
     "appId": "com.carworld.game",
     "productName": "Car World",
-    "directories": { "output": "release" },
-    "files": ["main.cjs", "preload.cjs", "config.json", "build/icon.png"],
-    "extraResources": [{ "from": "../dist", "to": "game" }],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "config.json",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist",
+        "to": "game"
+      }
+    ],
     "win": {
       "icon": "build/icon.png",
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false },
-    "artifactName": "CarWorld-${version}-${target}.${ext}"
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "artifactName": "CarWorld-${version}-Setup-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "CarWorld-${version}-Portable-${arch}.${ext}"
+    }
   }
 }
