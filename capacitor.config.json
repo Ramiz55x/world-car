@@ -1,0 +1,10 @@
+{
+  "appId": "com.carworld.game",
+  "appName": "Car World",
+  "webDir": "dist",
+  "backgroundColor": "#05080f",
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "CapacitorUpdater": { "autoUpdate": false }
+  }
+}

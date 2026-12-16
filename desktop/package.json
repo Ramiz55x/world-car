@@ -1,0 +1,25 @@
+{
+  "name": "car-world",
+  "productName": "Car World",
+  "version": "1.0.0",
+  "description": "Car World - open world realistic driving game",
+  "author": "Car World",
+  "main": "main.cjs",
+  "private": true,
+  "build": {
+    "appId": "com.carworld.game",
+    "productName": "Car World",
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "preload.cjs", "config.json", "build/icon.png"],
+    "extraResources": [{ "from": "../dist", "to": "game" }],
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false },
+    "artifactName": "CarWorld-${version}-${target}.${ext}"
+  }
+}

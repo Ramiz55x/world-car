@@ -1,0 +1,10 @@
+node_modules
+dist
+android
+release
+desktop/release
+desktop/node_modules
+desktop/config.json
+desktop/build
+resources
+*.jks
